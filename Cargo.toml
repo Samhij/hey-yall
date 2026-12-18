@@ -1,0 +1,18 @@
+[package]
+name = "miss-minutes"
+version = "0.1.0"
+edition = "2021"
+description = "Read-only TVA desk: Miss Minutes answers in the terminal with your own API key."
+publish = false
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+crossterm = { version = "0.28", features = ["event-stream"] }
+futures-util = "0.3"
+ratatui = "0.29"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+toml = "0.8"
+unicode-width = "0.2"
