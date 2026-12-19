@@ -5,7 +5,7 @@ edition = "2021"
 description = "Read-only TVA desk: Miss Minutes answers in the terminal with your own API key."
 readme = "README.md"
 repository = "https://origin.cursor.com/git/samhij/hey-yall"
-# crates.io requires `license` or `license-file`, and `authors` (or workspace metadata). Add before first release.
+license = "MIT"
 publish = true
 
 [dependencies]
