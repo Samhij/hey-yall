@@ -1,9 +1,9 @@
-//! Large portrait of Miss Minutes.
+//! Portrait of Miss Minutes from the Loki cartoon.
 //!
-//! The proportions follow the TVA cartoon: a thick orange case, an ivory dial,
-//! twelve ticks, black hands on a center pin, and a 1950s face — wide eyes
-//! with lids and outer lashes, thin brows, and a small smile. Terminal cells
-//! are about twice as tall as they are wide, so the circle is stretched on X.
+//! A solid orange clock with a black rim, four hour marks, tall eyes, a dot
+//! nose, and a small toothy smile. One gloved finger points up, the other
+//! hand sits on her hip, and orange shoes finish the legs. Terminal cells
+//! are about twice as tall as they are wide, so rounds are stretched on X.
 
 use ratatui::{
     style::{Color, Style},
@@ -14,16 +14,19 @@ use ratatui::{
 const ASPECT: f32 = 2.05;
 
 const INK: Color = Color::Rgb(42, 24, 16);
-const CASE: Color = Color::Rgb(240, 132, 16);
-const CASE_HI: Color = Color::Rgb(255, 198, 96);
-const CASE_LO: Color = Color::Rgb(176, 72, 8);
-const DIAL: Color = Color::Rgb(255, 236, 198);
-const DIAL_SHADE: Color = Color::Rgb(236, 204, 146);
-const LINE: Color = Color::Rgb(32, 16, 10);
-const EYE: Color = Color::Rgb(255, 250, 242);
-const LID: Color = Color::Rgb(92, 42, 18);
-const SECOND: Color = Color::Rgb(168, 52, 28);
-const MOUTH_IN: Color = Color::Rgb(120, 48, 42);
+const ORANGE: Color = Color::Rgb(221, 143, 22);
+const LINE: Color = Color::Rgb(28, 12, 16);
+const EYE: Color = Color::Rgb(245, 242, 232);
+const TEETH: Color = Color::Rgb(236, 232, 220);
+const GLOVE: Color = Color::Rgb(245, 240, 226);
+const SOLE: Color = Color::Rgb(214, 186, 140);
+const MOUTH_IN: Color = Color::Rgb(92, 32, 36);
+
+/// Character bounds around the head center, in radii. Y grows downward.
+const TOP: f32 = -1.08;
+const BOTTOM: f32 = 1.78;
+const LEFT: f32 = -1.58;
+const RIGHT: f32 = 1.62;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pose {
@@ -104,9 +107,7 @@ fn span(pix: Pix, text: String) -> Span<'static> {
 }
 
 fn paint(pose: Pose, millis: i64, width: usize, height: usize) -> Vec<Vec<Pix>> {
-    let radius = circle_radius(width, height);
-    let origin_x = (width as f32 - 1.0) / 2.0;
-    let origin_y = (height as f32 - 1.0) / 2.0;
+    let (origin_x, origin_y, radius) = frame(width, height);
     let scene = Scene {
         pose,
         millis,
@@ -121,10 +122,17 @@ fn paint(pose: Pose, millis: i64, width: usize, height: usize) -> Vec<Vec<Pix>> 
         .collect()
 }
 
-fn circle_radius(width: usize, height: usize) -> f32 {
-    let from_h = height as f32 / 2.0 - 0.6;
-    let from_w = width as f32 / (2.0 * ASPECT) - 0.6;
-    from_h.min(from_w).max(0.0)
+fn frame(width: usize, height: usize) -> (f32, f32, f32) {
+    let span_y = BOTTOM - TOP;
+    let span_x = RIGHT - LEFT;
+    let radius = ((height as f32 - 1.0) / span_y)
+        .min((width as f32 - 1.0) / (span_x * ASPECT))
+        .max(0.0);
+    let mid_y = (TOP + BOTTOM) * 0.5;
+    let mid_x = (LEFT + RIGHT) * 0.5;
+    let origin_x = (width as f32 - 1.0) * 0.5 - mid_x * radius * ASPECT;
+    let origin_y = (height as f32 - 1.0) * 0.5 - mid_y * radius;
+    (origin_x, origin_y, radius)
 }
 
 struct Scene {
@@ -138,7 +146,7 @@ fn cell(col: usize, row: usize, origin_x: f32, origin_y: f32, scene: &Scene) -> 
     let colors = samples.map(|(sx, sy)| {
         let x = (col as f32 + sx - origin_x) / ASPECT;
         let y = row as f32 + sy - origin_y;
-        disk_color(x, y, scene.radius)
+        sample_color(x, y, scene)
     });
     let mut pix = mix(colors);
 
@@ -150,28 +158,19 @@ fn cell(col: usize, row: usize, origin_x: f32, origin_y: f32, scene: &Scene) -> 
     pix
 }
 
+fn sample_color(x: f32, y: f32, scene: &Scene) -> Color {
+    disk_color(x, y, scene.radius)
+}
+
 fn disk_color(x: f32, y: f32, radius: f32) -> Color {
     let dist = (x * x + y * y).sqrt();
-    let case_r = radius;
-    let dial_r = radius * 0.80;
-    if dist > case_r {
-        return INK;
-    }
-    if dist > dial_r {
-        let along = (dist - dial_r) / (case_r - dial_r).max(0.001);
-        if along > 0.42 && x < -0.15 * radius && y < -0.12 * radius {
-            CASE_HI
-        } else if along > 0.38 && x > 0.2 * radius && y > 0.16 * radius {
-            CASE_LO
-        } else {
-            CASE
-        }
-    } else if (dial_r - dist) < radius * 0.028 {
-        CASE_LO
-    } else if dist > dial_r * 0.86 && x > dial_r * 0.15 && y > dial_r * 0.15 {
-        DIAL_SHADE
+    let rim = (radius * 0.07).max(0.6);
+    if dist > radius {
+        INK
+    } else if dist > radius - rim {
+        LINE
     } else {
-        DIAL
+        ORANGE
     }
 }
 
@@ -222,27 +221,198 @@ fn majority(samples: [Color; 4]) -> Color {
     best
 }
 
-fn detail(x: f32, y: f32, scene: &Scene) -> Option<Pix> {
-    let r = scene.radius * 0.80;
-    if r < 4.0 {
+#[derive(Clone, Copy)]
+struct Pt {
+    x: f32,
+    y: f32,
+}
+
+struct Arms {
+    l_shoulder: Pt,
+    l_elbow: Pt,
+    l_wrist: Pt,
+    l_tip: Pt,
+    r_shoulder: Pt,
+    r_elbow: Pt,
+    r_wrist: Pt,
+}
+
+fn arms(scene: &Scene) -> Arms {
+    let r = scene.radius;
+    let (bx, by) = finger_bob(scene);
+    Arms {
+        l_shoulder: Pt {
+            x: -0.94 * r,
+            y: 0.36 * r,
+        },
+        l_elbow: Pt {
+            x: -1.22 * r,
+            y: 0.08 * r,
+        },
+        l_wrist: Pt {
+            x: -1.10 * r + bx,
+            y: -0.28 * r + by,
+        },
+        l_tip: Pt {
+            x: -1.06 * r + bx,
+            y: -0.66 * r + by,
+        },
+        r_shoulder: Pt {
+            x: 0.92 * r,
+            y: 0.38 * r,
+        },
+        r_elbow: Pt {
+            x: 1.14 * r,
+            y: 0.48 * r,
+        },
+        r_wrist: Pt {
+            x: 1.00 * r,
+            y: 0.64 * r,
+        },
+    }
+}
+
+fn finger_bob(scene: &Scene) -> (f32, f32) {
+    if scene.pose != Pose::Thinking {
+        return (0.0, 0.0);
+    }
+    let turns = (scene.millis.max(0) as f32) / 400.0;
+    let r = scene.radius;
+    (turns.cos() * 0.05 * r, turns.sin() * 0.26 * r)
+}
+
+fn sleeves(x: f32, y: f32, scene: &Scene) -> Option<Pix> {
+    let r = scene.radius;
+    if r < 3.5 {
         return None;
     }
+    let arm = arms(scene);
+    let upper = (0.09 * r).max(0.7);
+    let fore = (0.08 * r).max(0.62);
+    let edge = (0.03 * r).max(0.26);
+    let hip_end = Pt {
+        x: arm.r_wrist.x + (arm.r_wrist.x - arm.r_elbow.x) * 0.5,
+        y: arm.r_wrist.y + (arm.r_wrist.y - arm.r_elbow.y) * 0.5,
+    };
+    let parts = [
+        (arm.l_shoulder, arm.l_elbow, upper),
+        (arm.l_elbow, arm.l_wrist, fore),
+        (arm.r_shoulder, arm.r_elbow, upper),
+        (arm.r_elbow, hip_end, fore),
+    ];
+    for (a, b, thick) in parts {
+        if near_segment(x, y, a.x, a.y, b.x, b.y, thick) {
+            return Some(Pix::solid(ORANGE));
+        }
+    }
+    for (a, b, thick) in parts {
+        if near_segment(x, y, a.x, a.y, b.x, b.y, thick + edge) {
+            return Some(Pix::solid(LINE));
+        }
+    }
+    None
+}
+
+fn detail(x: f32, y: f32, scene: &Scene) -> Option<Pix> {
+    let r = scene.radius;
+    if r < 3.5 {
+        return None;
+    }
+    if let Some(pix) = gloves(x, y, scene) {
+        return Some(pix);
+    }
+    if let Some(pix) = sleeves(x, y, scene) {
+        return Some(pix);
+    }
     if let Some(pix) = eye(x, y, scene, r) {
-        return Some(pix);
-    }
-    if let Some(pix) = brow(x, y, scene, r) {
-        return Some(pix);
-    }
-    if let Some(pix) = hands(x, y, scene, r) {
         return Some(pix);
     }
     if let Some(pix) = mouth(x, y, scene, r) {
         return Some(pix);
     }
-    if on_tick(x, y, r) {
+    if let Some(pix) = nose(x, y, r) {
+        return Some(pix);
+    }
+    if let Some(pix) = hour_marks(x, y, r) {
+        return Some(pix);
+    }
+    if let Some(pix) = shoes(x, y, r) {
+        return Some(pix);
+    }
+    legs(x, y, r)
+}
+
+fn gloves(x: f32, y: f32, scene: &Scene) -> Option<Pix> {
+    let r = scene.radius;
+    let arm = arms(scene);
+    let grx = (0.075 * r).max(0.55);
+    let gry = (0.065 * r).max(0.48);
+    let along = 0.12;
+    let pcx = arm.l_wrist.x + (arm.l_tip.x - arm.l_wrist.x) * along;
+    let pcy = arm.l_wrist.y + (arm.l_tip.y - arm.l_wrist.y) * along;
+    let finger_thick = (0.036 * r).max(0.34);
+    let hip_rx = (0.08 * r).max(0.55);
+    let hip_ry = (0.055 * r).max(0.4);
+    let outline = (0.03 * r).max(0.26);
+
+    if near_segment(x, y, pcx, pcy, arm.l_tip.x, arm.l_tip.y, finger_thick)
+        || in_ellipse(x, y, pcx, pcy, grx, gry)
+        || in_ellipse(x, y, arm.r_wrist.x, arm.r_wrist.y, hip_rx, hip_ry)
+    {
+        return Some(Pix::solid(GLOVE));
+    }
+
+    let stripe = (0.032 * r).max(0.28);
+    let half = (0.09 * r).max(0.55);
+    if band(x, y, arm.l_elbow, arm.l_wrist, 0.46, half, stripe)
+        || band(x, y, arm.l_elbow, arm.l_wrist, 0.66, half, stripe)
+        || band(x, y, arm.r_elbow, arm.r_wrist, 0.5, half, stripe)
+        || band(x, y, arm.r_elbow, arm.r_wrist, 0.7, half, stripe)
+    {
+        return Some(Pix::solid(LINE));
+    }
+
+    if near_segment(
+        x,
+        y,
+        pcx,
+        pcy,
+        arm.l_tip.x,
+        arm.l_tip.y,
+        finger_thick + outline,
+    ) || in_ellipse(x, y, pcx, pcy, grx + outline, gry + outline)
+        || in_ellipse(
+            x,
+            y,
+            arm.r_wrist.x,
+            arm.r_wrist.y,
+            hip_rx + outline,
+            hip_ry + outline,
+        )
+    {
         return Some(Pix::solid(LINE));
     }
     None
+}
+
+fn in_ellipse(x: f32, y: f32, cx: f32, cy: f32, rx: f32, ry: f32) -> bool {
+    if rx <= f32::EPSILON || ry <= f32::EPSILON {
+        return false;
+    }
+    let dx = (x - cx) / rx;
+    let dy = (y - cy) / ry;
+    dx * dx + dy * dy <= 1.0
+}
+
+fn band(x: f32, y: f32, a: Pt, b: Pt, t: f32, half: f32, thick: f32) -> bool {
+    let cx = a.x + (b.x - a.x) * t;
+    let cy = a.y + (b.y - a.y) * t;
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let len = (dx * dx + dy * dy).sqrt().max(0.001);
+    let px = -dy / len * half;
+    let py = dx / len * half;
+    near_segment(x, y, cx - px, cy - py, cx + px, cy + py, thick)
 }
 
 fn eye(x: f32, y: f32, scene: &Scene, r: f32) -> Option<Pix> {
@@ -255,82 +425,50 @@ fn eye(x: f32, y: f32, scene: &Scene, r: f32) -> Option<Pix> {
 }
 
 fn one_eye(x: f32, y: f32, scene: &Scene, r: f32, side: f32) -> Option<Pix> {
-    let cx = side * 0.30 * r;
-    let cy = -0.34 * r;
-    let rx = 0.20 * r;
-    let ry = 0.155 * r;
+    let cx = side * 0.32 * r;
+    let cy = -0.16 * r;
+    let rx = 0.17 * r;
+    let ry = 0.30 * r;
     let ex = (x - cx) / rx;
     let ey = (y - cy) / ry;
     let blink = blink_amount(scene);
 
-    if blink > 0.9 {
-        let curve = cy + ry * 0.15 * ex * ex;
-        if ex.abs() <= 1.05 && (y - curve).abs() <= 0.34 {
-            return Some(Pix::solid(LID));
+    if blink > 0.5 {
+        if ex.abs() <= 1.08 && (y - cy).abs() <= (0.07 * r).max(0.4) {
+            return Some(Pix::solid(LINE));
         }
-        return lash(x, y, cx, cy, rx, ry, side);
+        return None;
     }
 
-    let lid_line = -0.28 + blink * 0.95 + 0.18 * ex * ex;
-    if ex * ex + ey * ey <= 1.0 {
-        if ey < lid_line || ey > 0.86 {
-            return Some(Pix::solid(LID));
+    let shape = ex * ex + ey * ey;
+    if shape <= 1.0 {
+        if shape >= 0.7 {
+            return Some(Pix::solid(LINE));
         }
         let (gx, gy) = gaze(scene, r, side);
         let px = cx + gx;
-        let py = cy + gy;
-        let pr = 0.085 * r;
-        let dx = x - px;
-        let dy = y - py;
-        if dx * dx + dy * dy <= pr * pr {
-            let catch_x = px - pr * 0.38;
-            let catch_y = py - pr * 0.42;
-            if (x - catch_x).abs() < 0.42 && (y - catch_y).abs() < 0.42 && dx < 0.0 && dy < 0.0 {
-                return Some(Pix::solid(EYE));
-            }
+        let py = cy + ry * 0.06 + gy;
+        let prx = rx * 0.58;
+        let pry = ry * 0.40;
+        let pnx = (x - px) / prx;
+        let pny = (y - py) / pry;
+        if pnx * pnx + pny * pny <= 1.0 {
             return Some(Pix::solid(LINE));
         }
         return Some(Pix::solid(EYE));
     }
 
-    lash(x, y, cx, cy, rx, ry, side)
+    lashes(x, y, cx, cy, rx, ry, side)
 }
 
-fn lash(x: f32, y: f32, cx: f32, cy: f32, rx: f32, ry: f32, side: f32) -> Option<Pix> {
-    let origin_x = cx + side * rx * 0.82;
-    let origin_y = cy - ry * 0.45;
-    let lashes = [
-        (side * 1.05, -0.85),
-        (side * 1.35, -0.28),
-        (side * 0.42, -1.25),
-    ];
-    let len = rx * 0.85;
-    for (dx, dy) in lashes {
-        let tip_x = origin_x + dx * len;
-        let tip_y = origin_y + dy * len * 0.55;
-        if near_segment(x, y, origin_x, origin_y, tip_x, tip_y, 0.34) {
-            return Some(Pix::solid(LINE));
-        }
-    }
-    None
-}
-
-fn brow(x: f32, y: f32, scene: &Scene, r: f32) -> Option<Pix> {
-    for side in [-1.0_f32, 1.0] {
-        let cx = side * 0.30 * r;
-        let cy = -0.34 * r;
-        let rx = 0.20 * r;
-        let ry = 0.155 * r;
-        let ex = (x - cx) / rx;
-        if ex.abs() > 1.05 {
-            continue;
-        }
-        let thinking = scene.pose == Pose::Thinking;
-        let lift = if thinking { 0.12 * r } else { 0.0 };
-        let tilt = if thinking { side * 0.06 * r } else { 0.0 };
-        let arch = 0.055 * r * (1.0 - ex * ex);
-        let by = cy - ry * 2.25 - arch - lift + tilt * ex;
-        if (y - by).abs() < 0.30 && ex.abs() < 0.92 {
+fn lashes(x: f32, y: f32, cx: f32, cy: f32, rx: f32, ry: f32, side: f32) -> Option<Pix> {
+    for i in 0..3 {
+        let ex = -0.58 + i as f32 * 0.58;
+        let bx = cx + ex * rx;
+        let by = cy - ry - 0.05;
+        let tip_x = bx + side * (i as f32 - 1.0) * rx * 0.18;
+        let tip_y = by - (0.42 * ry).max(0.7);
+        if near_segment(x, y, bx, by, tip_x, tip_y, 0.28) {
             return Some(Pix::solid(LINE));
         }
     }
@@ -338,89 +476,100 @@ fn brow(x: f32, y: f32, scene: &Scene, r: f32) -> Option<Pix> {
 }
 
 fn mouth(x: f32, y: f32, scene: &Scene, r: f32) -> Option<Pix> {
-    if scene.pose == Pose::Thinking {
-        let my = 0.34 * r;
-        let d = (x * x + (y - my) * (y - my)).sqrt();
-        let outer = 0.12 * r;
-        let inner = 0.055 * r;
-        if d <= outer && d >= inner {
-            return Some(Pix::solid(LINE));
-        }
-        if d < inner {
-            return Some(Pix::solid(MOUTH_IN));
-        }
-        return None;
-    }
-
-    let half = 0.28 * r;
+    let half = 0.30 * r;
     if x.abs() > half {
         return None;
     }
     let t = 1.0 - (x / half).powi(2);
-    let curve = 0.26 * r + 0.16 * r * t;
-    if (y - curve).abs() < (0.04 * r).max(0.34) {
+    let mid = 0.40 * r - 0.10 * r * (1.0 - t);
+    let thinking = scene.pose == Pose::Thinking;
+    let thick = if thinking {
+        (0.13 * r).max(1.15)
+    } else {
+        (0.055 * r).max(0.85)
+    };
+    let dy = (y - mid).abs();
+    if dy > thick {
+        return None;
+    }
+    if dy > thick - 0.42 || t < 0.12 {
         return Some(Pix::solid(LINE));
     }
-    None
+    if thinking && dy < thick * 0.42 && t > 0.28 {
+        return Some(Pix::solid(MOUTH_IN));
+    }
+    Some(Pix::solid(TEETH))
 }
 
-fn on_tick(x: f32, y: f32, dial_r: f32) -> bool {
-    let dist = (x * x + y * y).sqrt();
-    if dist < dial_r * 0.72 {
-        return false;
+fn nose(x: f32, y: f32, r: f32) -> Option<Pix> {
+    let rx = (0.045 * r).max(0.42);
+    let ry = (0.055 * r).max(0.48);
+    let nx = x / rx;
+    let ny = (y - 0.16 * r) / ry;
+    if nx * nx + ny * ny <= 1.0 {
+        Some(Pix::solid(LINE))
+    } else {
+        None
     }
-    for i in 0..12 {
-        let deg = (i * 30) as f32;
-        let inner = if i % 3 == 0 {
-            dial_r * 0.78
-        } else {
-            dial_r * 0.88
-        };
-        let thick = if i % 3 == 0 {
-            0.055 * dial_r
-        } else {
-            0.035 * dial_r
-        };
-        if on_ray(x, y, deg, inner, dial_r * 0.97, thick.max(0.32)) {
-            return true;
+}
+
+fn hour_marks(x: f32, y: f32, r: f32) -> Option<Pix> {
+    let marks = [
+        (0.0, -0.76, 0.04, 0.10),
+        (0.0, 0.76, 0.04, 0.10),
+        (-0.76, 0.02, 0.09, 0.04),
+        (0.76, 0.02, 0.09, 0.04),
+    ];
+    for (cx, cy, hx, hy) in marks {
+        if (x - cx * r).abs() <= hx * r && (y - cy * r).abs() <= hy * r {
+            return Some(Pix::solid(LINE));
         }
     }
-    false
+    None
 }
 
-fn hands(x: f32, y: f32, scene: &Scene, dial_r: f32) -> Option<Pix> {
-    let (hour, minute, second) = hand_angles(scene);
-    let hour_hit = on_hand(x, y, hour, dial_r * 0.50, (dial_r * 0.07).max(0.5));
-    let minute_hit = on_hand(x, y, minute, dial_r * 0.68, (dial_r * 0.05).max(0.4));
-    let second_hit = on_hand(x, y, second, dial_r * 0.82, (dial_r * 0.026).max(0.28));
-    let dist = (x * x + y * y).sqrt();
-    let hub = (dial_r * 0.07).max(0.55);
-    if dist <= hub * 0.38 {
-        return Some(Pix::solid(CASE_HI));
-    }
-    if dist <= hub || hour_hit || minute_hit {
-        return Some(Pix::solid(LINE));
-    }
-    if second_hit {
-        return Some(Pix::solid(SECOND));
+fn shoes(x: f32, y: f32, r: f32) -> Option<Pix> {
+    for side in [-1.0_f32, 1.0] {
+        let cx = side * 0.36 * r;
+        let cy = 1.58 * r;
+        let rx = (0.18 * r).max(1.05);
+        let ry = (0.08 * r).max(0.62);
+        let nx = (x - cx) / rx;
+        let ny = (y - cy) / ry;
+        let shape = nx * nx + ny * ny;
+        if shape > 1.0 {
+            continue;
+        }
+        if shape > 0.62 {
+            if ny > 0.25 {
+                return Some(Pix::solid(SOLE));
+            }
+            return Some(Pix::solid(LINE));
+        }
+        if ny > 0.15 {
+            return Some(Pix::solid(SOLE));
+        }
+        return Some(Pix::solid(ORANGE));
     }
     None
 }
 
-fn hand_angles(scene: &Scene) -> (f32, f32, f32) {
-    let frame = (scene.millis.max(0) as u64) / 200;
-    if scene.pose == Pose::Thinking {
-        let minute = (frame * 42) as f32 % 360.0;
-        let hour = (frame * 13) as f32 % 360.0;
-        let second = (frame * 78) as f32 % 360.0;
-        return (hour, minute, second);
+fn legs(x: f32, y: f32, r: f32) -> Option<Pix> {
+    let thick = (0.05 * r).max(0.42);
+    for side in [-1.0_f32, 1.0] {
+        if near_segment(
+            x,
+            y,
+            side * 0.16 * r,
+            0.97 * r,
+            side * 0.32 * r,
+            1.50 * r,
+            thick,
+        ) {
+            return Some(Pix::solid(LINE));
+        }
     }
-    let millis = scene.millis.max(0) as f32;
-    let seconds = (millis / 1000.0) % 60.0;
-    let second = seconds * 6.0;
-    // About 8:20. The hands rest in the lower dial, clear of her eyes,
-    // the way a counter clock is posed so the face stays readable.
-    (250.0, 120.0, second)
+    None
 }
 
 fn blink_amount(scene: &Scene) -> f32 {
@@ -440,34 +589,14 @@ fn blink_amount(scene: &Scene) -> f32 {
 fn gaze(scene: &Scene, r: f32, side: f32) -> (f32, f32) {
     let millis = scene.millis.max(0) as f32;
     if scene.pose == Pose::Thinking {
-        let drift = (millis / 280.0).sin() * 0.03 * r;
-        return (drift - side * 0.012 * r, -0.065 * r);
+        let drift = (millis / 280.0).sin() * 0.012 * r;
+        return (drift + side * 0.006 * r, -0.02 * r);
     }
     let look = (millis / 900.0).sin();
-    let x = look * 0.045 * r - side * 0.012 * r;
-    let y = (millis / 1400.0).sin() * 0.015 * r;
-    (x, y)
-}
-
-fn on_hand(x: f32, y: f32, deg: f32, len: f32, thick: f32) -> bool {
-    let (dx, dy) = direction(deg);
-    let proj = x * dx + y * dy;
-    if !(0.0..=len).contains(&proj) {
-        return false;
-    }
-    let d = ((x - dx * proj).powi(2) + (y - dy * proj).powi(2)).sqrt();
-    let taper = thick * (1.0 - 0.72 * (proj / len));
-    d <= taper.max(0.22)
-}
-
-fn on_ray(x: f32, y: f32, deg: f32, inner: f32, outer: f32, thick: f32) -> bool {
-    let (dx, dy) = direction(deg);
-    let proj = x * dx + y * dy;
-    if proj < inner || proj > outer {
-        return false;
-    }
-    let d = ((x - dx * proj).powi(2) + (y - dy * proj).powi(2)).sqrt();
-    d <= thick
+    (
+        look * 0.016 * r + side * 0.006 * r,
+        (millis / 1400.0).sin() * 0.01 * r,
+    )
 }
 
 fn near_segment(x: f32, y: f32, ax: f32, ay: f32, bx: f32, by: f32, thick: f32) -> bool {
@@ -482,11 +611,6 @@ fn near_segment(x: f32, y: f32, ax: f32, ay: f32, bx: f32, by: f32, thick: f32) 
     let px = ax + abx * t;
     let py = ay + aby * t;
     (x - px).powi(2) + (y - py).powi(2) <= thick * thick
-}
-
-fn direction(deg: f32) -> (f32, f32) {
-    let rad = deg.to_radians();
-    (rad.sin(), -rad.cos())
 }
 
 #[cfg(test)]
@@ -510,12 +634,18 @@ mod tests {
         assert_eq!(grid.len(), 36);
         assert!(grid[0][0].bg == INK && grid[0][77].bg == INK);
         assert!(grid[35][0].bg == INK && grid[35][77].bg == INK);
-        let face = count(&grid, DIAL) + count(&grid, DIAL_SHADE);
-        let case = count(&grid, CASE) + count(&grid, CASE_HI) + count(&grid, CASE_LO);
-        assert!(face > 200, "dial cells {face}");
-        assert!(case > 150, "case cells {case}");
+        assert!(count(&grid, ORANGE) > 200, "orange body");
         assert!(count(&grid, EYE) > 20, "eyes should read at this size");
-        assert!(count(&grid, LINE) > 15, "pupils, smile, and hands");
+        assert!(count(&grid, TEETH) > 4, "toothy smile");
+        assert!(count(&grid, GLOVE) > 12, "gloves");
+        assert!(count(&grid, SOLE) > 4, "shoe soles");
+        assert!(count(&grid, LINE) > 15, "rim, ticks, pupils, legs");
+        let raised = grid.iter().take(grid.len() / 2).any(|row| {
+            row.iter()
+                .take(row.len() / 2)
+                .any(|pix| pix.bg == GLOVE || pix.fg == GLOVE)
+        });
+        assert!(raised, "pointing glove sits up on her right");
     }
 
     #[test]
@@ -533,20 +663,23 @@ mod tests {
     }
 
     #[test]
-    fn thinking_hands_move() {
+    fn thinking_finger_taps() {
         let a = grid(Pose::Thinking, 0);
         let b = grid(Pose::Thinking, 1_000);
-        let hands = |grid: &[Vec<Pix>]| -> Vec<(usize, usize)> {
+        let gloves = |grid: &[Vec<Pix>]| -> Vec<(usize, usize)> {
             grid.iter()
                 .enumerate()
                 .flat_map(|(y, row)| {
-                    row.iter()
-                        .enumerate()
-                        .filter_map(move |(x, pix)| (pix.bg == SECOND).then_some((x, y)))
+                    row.iter().enumerate().filter_map(move |(x, pix)| {
+                        (pix.bg == GLOVE || pix.fg == GLOVE).then_some((x, y))
+                    })
                 })
                 .collect()
         };
-        assert_ne!(hands(&a), hands(&b));
+        let a = gloves(&a);
+        let b = gloves(&b);
+        assert!(!a.is_empty() && !b.is_empty());
+        assert_ne!(a, b);
     }
 
     #[test]
