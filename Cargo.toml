@@ -3,7 +3,10 @@ name = "miss-minutes"
 version = "0.1.0"
 edition = "2021"
 description = "Read-only TVA desk: Miss Minutes answers in the terminal with your own API key."
-publish = false
+readme = "README.md"
+repository = "https://origin.cursor.com/git/samhij/hey-yall"
+# crates.io requires `license` or `license-file`, and `authors` (or workspace metadata). Add before first release.
+publish = true
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
