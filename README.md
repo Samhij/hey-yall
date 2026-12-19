@@ -28,7 +28,7 @@ Saving from `/setup` or `/model` writes the values currently in use, including a
 
 ## At the desk
 
-Type a question and press Enter. Her reply streams in while the clock keeps ticking. Page Up and Page Down move through the transcript.
+Type a question and press Enter. Her portrait sits beside the transcript: the idle pose blinks and the second hand sweeps, and while a reply is streaming she switches to the thinking pose, hands spinning. Page Up and Page Down move through the transcript. The portrait hides when the window is too narrow to keep her round.
 
 | Command | What it does |
 | --- | --- |

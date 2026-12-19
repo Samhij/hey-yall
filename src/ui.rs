@@ -8,6 +8,7 @@ use ratatui::{
 use unicode_width::UnicodeWidthChar;
 
 use crate::app::{App, Screen};
+use crate::art::{self, Pose};
 use crate::client::Role;
 
 const INK: Color = Color::Rgb(42, 24, 16);
@@ -57,7 +58,7 @@ fn draw_chat(frame: &mut Frame, area: Rect, app: &mut App) {
     let mut index = 0;
     draw_header(frame, rows[index], app);
     index += 1;
-    draw_transcript(frame, rows[index], app);
+    draw_body(frame, rows[index], app);
     index += 1;
     if let Some(file) = &app.attachment {
         let line = Line::from(vec![
@@ -81,6 +82,7 @@ fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
     ])
     .split(area);
     draw_header(frame, rows[0], app);
+    let form_area = split_portrait(frame, rows[1], app);
 
     let body = Layout::vertical([
         Constraint::Min(1),
@@ -88,7 +90,7 @@ fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
         Constraint::Length(3),
         Constraint::Length(3),
     ])
-    .split(rows[1]);
+    .split(form_area);
 
     let blurb = "Bring your own key and name the model. OpenAI-compatible endpoints only — OpenRouter, Groq, or a local server all count. The key stays in the clearance file on this machine.";
     let blurb_paragraph = Paragraph::new(blurb)
@@ -137,6 +139,46 @@ fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
         &app.status,
         " Tab next · Enter file it · Esc back ",
     );
+}
+
+fn draw_body(frame: &mut Frame, area: Rect, app: &mut App) {
+    let transcript = split_portrait(frame, area, app);
+    draw_transcript(frame, transcript, app);
+}
+
+fn split_portrait(frame: &mut Frame, area: Rect, app: &App) -> Rect {
+    let width = art::panel_width(area.width, area.height);
+    if width == 0 {
+        return area;
+    }
+    let cols = Layout::horizontal([Constraint::Length(width), Constraint::Min(24)]).split(area);
+    draw_portrait(frame, cols[0], app);
+    cols[1]
+}
+
+fn draw_portrait(frame: &mut Frame, area: Rect, app: &App) {
+    let thinking = app.busy;
+    let title = if thinking {
+        " THINKING "
+    } else {
+        " MISS MINUTES "
+    };
+    let caption = if thinking {
+        " checking the files "
+    } else {
+        " for all time "
+    };
+    let block = plain_block(title).title_bottom(
+        Line::from(Span::styled(caption, Style::default().fg(MUTED))).right_aligned(),
+    );
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if inner.width == 0 || inner.height == 0 {
+        return;
+    }
+    let pose = if thinking { Pose::Thinking } else { Pose::Idle };
+    let lines = art::render(pose, app.now.timestamp_millis(), inner.width, inner.height);
+    frame.render_widget(Paragraph::new(lines).style(ink()), inner);
 }
 
 fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
@@ -515,6 +557,41 @@ mod tests {
         assert!(text.contains("READ ONLY"), "{text}");
         assert!(text.contains("For all time. Always."), "{text}");
         assert!(text.contains("API key"), "{text}");
+    }
+
+    #[test]
+    fn wide_chat_shows_her_portrait() {
+        use ratatui::backend::TestBackend;
+        use ratatui::Terminal;
+
+        let backend = TestBackend::new(160, 48);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut app = crate::app::App::new();
+        app.screen = crate::app::Screen::Chat;
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let mut text = String::new();
+        for y in 0..buffer.area.height {
+            for x in 0..buffer.area.width {
+                text.push_str(buffer[(x, y)].symbol());
+            }
+            text.push('\n');
+        }
+        assert!(text.contains("MISS MINUTES"), "{text}");
+        assert!(text.contains("for all time"), "{text}");
+        assert!(text.contains("Well hey there"), "{text}");
+
+        app.busy = true;
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let mut thinking = String::new();
+        for y in 0..buffer.area.height {
+            for x in 0..buffer.area.width {
+                thinking.push_str(buffer[(x, y)].symbol());
+            }
+        }
+        assert!(thinking.contains("THINKING"), "{thinking}");
+        assert!(thinking.contains("checking the files"), "{thinking}");
     }
 
     #[test]

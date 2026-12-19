@@ -1,4 +1,5 @@
 mod app;
+mod art;
 mod client;
 mod config;
 mod files;
