@@ -1,6 +1,6 @@
 [package]
 name = "miss-minutes"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Read-only TVA desk: Miss Minutes answers in the terminal with your own API key."
 readme = "README.md"
